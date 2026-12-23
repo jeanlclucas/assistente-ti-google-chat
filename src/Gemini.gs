@@ -73,12 +73,14 @@ function consultarGemini(contents, estado, nomeUsuario) {
 
   for (var m = 0; m < modelosParaTentar.length && !sucesso; m++) {
     var modelo = modelosParaTentar[m];
-    var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + modelo + ':generateContent?key=' + apiKey;
+    var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + modelo + ':generateContent';
 
     for (var tentativa = 1; tentativa <= maxTentativasPorModelo; tentativa++) {
       var resposta = UrlFetchApp.fetch(url, {
         method: 'post',
         contentType: 'application/json',
+        // No cabeçalho, e não no endereço, que costuma aparecer em logs e mensagens de erro.
+        headers: { 'x-goog-api-key': apiKey },
         payload: JSON.stringify(payload),
         muteHttpExceptions: true
       });

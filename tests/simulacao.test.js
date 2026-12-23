@@ -186,6 +186,16 @@ test('pedido direto de técnico abre o chamado sem consultar a IA', () => {
   assert.equal(JSON.parse(amb.chamadasTicket()[0].opcoes.payload).category.id, amb.ctx.GLPI_CATEGORIA_PADRAO);
 });
 
+test('a chave do Gemini vai no cabeçalho, e nunca no endereço', () => {
+  const amb = criarAmbiente({ gemini: [ia({ resposta: 'Olá!' })] });
+
+  amb.enviar('oi');
+
+  const [chamada] = amb.chamadasGemini();
+  assert.equal(chamada.opcoes.headers['x-goog-api-key'], 'chave-teste');
+  assert.doesNotMatch(chamada.url, /chave-teste|key=/);
+});
+
 test('reinicia a conversa depois de 1 hora sem mensagens', () => {
   const amb = criarAmbiente({ gemini: [ia({ resposta: 'Olá! Como posso ajudar?' })] });
   const duasHorasAtras = Date.now() - 2 * 60 * 60 * 1000;
