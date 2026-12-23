@@ -12,7 +12,7 @@ Passo a passo para colocar o assistente em funcionamento no Google Workspace da 
 ## 2. Projeto no Apps Script
 
 1. Crie um projeto em [script.google.com](https://script.google.com/).
-2. Crie os arquivos `Config`, `Main`, `Estado`, `Gemini` e `Glpi` e cole o conteúdo de cada arquivo de `src/`. A ordem não importa: no Apps Script, todos os arquivos compartilham o mesmo escopo.
+2. Crie os arquivos `Config`, `Main`, `Estado`, `Texto`, `Gemini` e `Glpi` e cole o conteúdo de cada arquivo de `src/`. A ordem não importa: no Apps Script, todos os arquivos compartilham o mesmo escopo.
 3. Em **Configurações do projeto**, marque "Mostrar o arquivo de manifesto appsscript.json no editor" e substitua o conteúdo pelo de `src/appsscript.json`.
 
 > Também dá para sincronizar a pasta `src/` com o Apps Script usando o [clasp](https://github.com/google/clasp), a ferramenta de linha de comando do Google.
@@ -68,7 +68,7 @@ curl -X POST "$GLPI_API_URL/Assistance/Ticket" \
 
 1. No Apps Script, clique em **Implantar → Nova implantação** (ou, para atualizar, **Gerenciar implantações → editar → Nova versão**).
 2. Converse com o app no Google Chat: um "oi" já deve ser respondido pela IA.
-3. Acompanhe erros em **Execuções** e no Cloud Logging. O código registra `ERRO` e `AVISO` com o motivo de cada falha.
+3. Acompanhe erros em **Execuções** e no Cloud Logging. O código registra `ERRO` e `AVISO` com o código de cada falha, sem o conteúdo das conversas.
 
 ## Custos e limites
 

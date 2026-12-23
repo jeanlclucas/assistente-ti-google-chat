@@ -1,5 +1,15 @@
 # Histórico de versões
 
+## [1.2.0] — dezembro/2026
+
+- Quem pede um técnico sem dizer o motivo agora é perguntado sobre o problema, e vê a descrição antes de confirmar.
+- Dois "sim" seguidos não abrem mais dois chamados.
+- Respostas da IA e do GLPI são conferidas. Uma resposta inválida da IA também aciona o modelo reserva.
+- **Segurança:** registros sem mensagens, nomes ou credenciais, HTML tratado na descrição e nome de exibição limpo antes de ir para a IA.
+- Modelo de ameaças em `docs/ameacas.md`.
+- Testes separados por assunto (de 18 para 34), ESLint e checagem automática no GitHub.
+- Licença MIT.
+
 ## [1.1.0] — dezembro/2026
 
 - **Correção:** "não quero abrir chamado" abria um chamado. Agora a recusa é reconhecida, e todo pedido de técnico passa por uma confirmação.
