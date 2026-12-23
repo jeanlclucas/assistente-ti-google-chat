@@ -123,8 +123,7 @@ test('responde a uma saudação usando a IA e guarda o histórico', () => {
 test('fluxo completo: propõe chamado, usuário confirma e o chamado é aberto no GLPI', () => {
   const amb = criarAmbiente({
     gemini: [
-      ia({ resposta: 'Posso abrir um chamado? (sim ou não)', propor_chamado: true, categoria: 'impressora', resumo: 'Impressora do bloco B não imprime' }),
-      ia({ resposta: 'Certo!', confirmar_abertura: true })
+      ia({ resposta: 'Posso abrir um chamado? (sim ou não)', propor_chamado: true, categoria: 'impressora', resumo: 'Impressora do bloco B não imprime' })
     ],
     glpiTicket: [{ codigo: 201, corpo: { id: 123 } }]
   });
@@ -145,11 +144,23 @@ test('fluxo completo: propõe chamado, usuário confirma e o chamado é aberto n
   assert.equal(amb.chamadasTicket()[0].opcoes.headers.Authorization, 'Bearer token-teste');
 });
 
+test('confirmação com outras palavras é interpretada pela IA', () => {
+  const amb = criarAmbiente({
+    gemini: [
+      ia({ resposta: 'Posso abrir um chamado? (sim ou não)', propor_chamado: true, resumo: 'Tela preta' }),
+      ia({ resposta: 'Certo!', confirmar_abertura: true })
+    ],
+    glpiTicket: [{ codigo: 201, corpo: { id: 5 } }]
+  });
+
+  amb.enviar('a tela do computador está preta');
+  assert.match(amb.enviar('manda bala, por gentileza'), /Protocolo: #5/);
+});
+
 test('mantém a conversa quando o GLPI falha, para o usuário tentar de novo (correção da v24)', () => {
   const amb = criarAmbiente({
     gemini: [
-      ia({ resposta: 'Posso abrir um chamado? (sim ou não)', propor_chamado: true, categoria: 'rede', resumo: 'Sem internet no laboratório 3' }),
-      ia({ resposta: 'Certo!', confirmar_abertura: true })
+      ia({ resposta: 'Posso abrir um chamado? (sim ou não)', propor_chamado: true, categoria: 'rede', resumo: 'Sem internet no laboratório 3' })
     ],
     glpiTicket: [
       { codigo: 401, corpo: { status: 'ERROR_UNAUTHENTICATED' } },
@@ -176,14 +187,94 @@ test('usa o modelo reserva quando o modelo principal está indisponível', () =>
   assert.match(segunda.url, /models\/gemini-flash-lite-latest:/);
 });
 
-test('pedido direto de técnico abre o chamado sem consultar a IA', () => {
+test('pedido direto de técnico pede confirmação e abre o chamado sem consultar a IA', () => {
   const amb = criarAmbiente({ glpiTicket: [{ codigo: 201, corpo: { id: 77 } }] });
 
-  const texto = amb.enviar('quero falar com técnico');
+  assert.match(amb.enviar('quero falar com técnico'), /Posso abrir um chamado/);
+  assert.equal(amb.chamadasTicket().length, 0, 'nenhum chamado antes do "sim"');
 
-  assert.match(texto, /Protocolo: #77/);
+  assert.match(amb.enviar('Sim, pode abrir!'), /Protocolo: #77/);
   assert.equal(amb.chamadasGemini().length, 0);
   assert.equal(JSON.parse(amb.chamadasTicket()[0].opcoes.payload).category.id, amb.ctx.GLPI_CATEGORIA_PADRAO);
+});
+
+test('quem diz que não quer abrir chamado continua a conversa, sem chamado', () => {
+  for (const frase of ['não quero abrir chamado, só uma dúvida', 'nao precisa abrir chamado', 'Não quero um técnico']) {
+    const amb = criarAmbiente({ gemini: [ia({ resposta: 'Claro, qual é a dúvida?' })] });
+
+    assert.equal(amb.enviar(frase), 'Claro, qual é a dúvida?', frase);
+    assert.equal(amb.chamadasTicket().length, 0, frase);
+    assert.equal(amb.estado().aguardandoConfirmacao, false, frase);
+  }
+});
+
+test('um "não" antes, sobre outro assunto, não impede o pedido de técnico', () => {
+  const amb = criarAmbiente();
+
+  assert.match(amb.enviar('não consigo imprimir, quero abrir chamado'), /Posso abrir um chamado/);
+  assert.equal(amb.estado().resumoProblema, 'não consigo imprimir, quero abrir chamado');
+});
+
+test('recusar a abertura cancela a proposta sem consultar a IA', () => {
+  for (const recusa of ['não', 'Não, obrigado.', 'não quero abrir chamado']) {
+    const amb = criarAmbiente();
+
+    amb.enviar('abrir chamado');
+    assert.match(amb.enviar(recusa), /não vou abrir o chamado/, recusa);
+    assert.equal(amb.chamadasTicket().length, 0, recusa);
+    assert.equal(amb.estado().aguardandoConfirmacao, false, recusa);
+  }
+});
+
+test('um "sim" solto, sem proposta de chamado, não abre nada', () => {
+  const amb = criarAmbiente({ gemini: [ia({ resposta: 'Como posso ajudar?', confirmar_abertura: true })] });
+
+  assert.equal(amb.enviar('sim'), 'Como posso ajudar?');
+  assert.equal(amb.chamadasTicket().length, 0);
+});
+
+test('resposta que não é um "sim" ou "não" claro vai para a IA interpretar', () => {
+  for (const frase of ['sim, mas antes me diz quanto tempo demora', 'e se eu abrir chamado amanhã?', 'não sei se quero abrir chamado']) {
+    const amb = criarAmbiente({ gemini: [ia({ resposta: 'Entendi. Posso abrir o chamado? (sim ou não)' })] });
+
+    amb.enviar('abrir chamado');
+    assert.match(amb.enviar(frase), /Posso abrir o chamado/, frase);
+    assert.equal(amb.chamadasGemini().length, 1, frase);
+    assert.equal(amb.chamadasTicket().length, 0, frase);
+    assert.equal(amb.estado().aguardandoConfirmacao, true, frase);
+  }
+});
+
+test('repetir o pedido de técnico vale como "sim" à pergunta', () => {
+  for (const frase of ['abrir chamado', 'pode abrir o chamado', 'Quero falar com técnico', 'quero um técnico', 'sim, pode abrir um chamado']) {
+    const amb = criarAmbiente({ glpiTicket: [{ codigo: 201, corpo: { id: 9 } }] });
+
+    amb.enviar('falar com técnico');
+    assert.match(amb.enviar(frase), /Protocolo: #9/, frase);
+  }
+});
+
+test('depois de uma falha no GLPI, "abrir chamado" tenta de novo com o mesmo resumo', () => {
+  const amb = criarAmbiente({
+    gemini: [ia({ resposta: 'Posso abrir um chamado? (sim ou não)', propor_chamado: true, categoria: 'rede', resumo: 'Sem internet no laboratório 3' })],
+    glpiTicket: [{ codigo: 500, corpo: { status: 'ERROR' } }, { codigo: 201, corpo: { id: 88 } }]
+  });
+
+  amb.enviar('estou sem internet no laboratório 3');
+  assert.match(amb.enviar('sim'), /não perdi o que você me contou/);
+  assert.match(amb.enviar('abrir chamado'), /Protocolo: #88/);
+  assert.equal(JSON.parse(amb.chamadasTicket()[1].opcoes.payload).content, 'Sem internet no laboratório 3');
+});
+
+test('erro inesperado não promete um chamado que não foi aberto', () => {
+  const amb = criarAmbiente();
+  amb.ctx.CacheService.getScriptCache = () => { throw new Error('cache fora do ar'); };
+
+  const texto = amb.enviar('oi');
+
+  assert.match(texto, /Nenhum chamado foi aberto/);
+  assert.doesNotMatch(texto, /Vou abrir/);
+  assert.equal(amb.chamadasTicket().length, 0);
 });
 
 test('a chave do Gemini vai no cabeçalho, e nunca no endereço', () => {
@@ -229,8 +320,10 @@ test('reaproveita o token do GLPI em cache entre chamados', () => {
     glpiTicket: [{ codigo: 201, corpo: { id: 1 } }, { codigo: 201, corpo: { id: 2 } }]
   });
 
-  amb.enviar('abrir chamado', 'users/1');
-  amb.enviar('abrir chamado', 'users/2');
+  for (const usuario of ['users/1', 'users/2']) {
+    amb.enviar('abrir chamado', usuario);
+    amb.enviar('sim', usuario);
+  }
 
   assert.equal(amb.chamadasTicket().length, 2);
   assert.equal(amb.chamadasToken().length, 1);
