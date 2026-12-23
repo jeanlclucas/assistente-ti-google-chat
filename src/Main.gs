@@ -1,8 +1,9 @@
 /**
  * Ponto de entrada do app do Google Chat.
  *
- * Recebe os eventos do Chat, conduz a conversa com o apoio da IA (Gemini.gs) e,
- * quando necessário, escala o atendimento para um chamado no GLPI (Glpi.gs).
+ * Recebe os eventos do Chat e decide o próximo passo conforme a etapa da
+ * conversa: consultar a IA (Gemini.gs), pedir uma confirmação ou abrir um
+ * chamado no GLPI (Glpi.gs).
  */
 
 /** Evento de mensagem recebida. */
@@ -16,7 +17,7 @@ function onMessage(event) {
 }
 
 /** Evento disparado quando o app é adicionado a uma conversa. */
-function onAddedToSpace(event) {
+function onAddedToSpace() {
   return respostaTexto('Olá! Sou o assistente de TI da ' + SIGLA_ORGANIZACAO + '. Me conte qual é o problema que você está enfrentando que eu tento ajudar, e se não conseguir resolver, posso abrir um chamado para um técnico.');
 }
 
@@ -27,7 +28,7 @@ function onAppCommand(event) {
 }
 
 /** Evento disparado quando o app é removido de uma conversa. */
-function onRemovedFromSpace(event) {
+function onRemovedFromSpace() {
   console.log('Bot removido do espaco.');
 }
 
@@ -36,164 +37,157 @@ function respostaTexto(texto) {
   return { hostAppDataAction: { chatDataAction: { createMessageAction: { message: { text: texto } } } } };
 }
 
+/** Sem o usuário não há conversa: um ID padrão misturaria a memória de pessoas diferentes. */
 function idDoUsuario(event) {
-  return event.chat && event.chat.user && event.chat.user.name ? event.chat.user.name : 'desconhecido';
+  var id = event.chat?.user?.name;
+  if (!id) throw new Error('Evento do Chat sem usuário.');
+  return id;
 }
 
 function nomeDoUsuario(event) {
-  return event.chat && event.chat.user && event.chat.user.displayName ? event.chat.user.displayName : '';
+  return limparNome(event.chat?.user?.displayName || '');
 }
 
 function textoDaMensagem(event) {
-  return event.chat && event.chat.messagePayload && event.chat.messagePayload.message && event.chat.messagePayload.message.text ? event.chat.messagePayload.message.text : '';
+  return (event.chat?.messagePayload?.message?.text || '').trim();
 }
 
-var PEDIDOS_DE_TECNICO = ['abrir chamado', 'abrir um chamado', 'abrir o chamado', 'falar com tecnico', 'falar com um tecnico', 'atendente humano', 'quero um tecnico'];
+/** Fluxo principal: a etapa da conversa define o que fazer com a mensagem. */
+function tratarMensagem(event) {
+  var id = idDoUsuario(event);
+  var nomeUsuario = nomeDoUsuario(event);
+  var texto = textoDaMensagem(event);
 
-var RESPOSTAS_SIM = ['sim', 's', 'ss', 'claro', 'ok', 'pode', 'pode sim', 'pode abrir', 'pode ser', 'quero', 'quero sim', 'confirmo', 'por favor', 'sim por favor', 'sim pode', 'sim pode abrir', 'sim quero', 'pode abrir sim', 'claro pode abrir'];
-
-var RESPOSTAS_NAO = ['nao', 'n', 'nao quero', 'nao precisa', 'nao obrigado', 'nao obrigada', 'nao pode', 'agora nao', 'ainda nao', 'deixa', 'deixa pra la', 'cancela', 'cancelar'];
-
-/** Deixa o texto em minúsculas, sem acentos nem pontuação, para comparar frases. */
-function normalizar(texto) {
-  return texto.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
-}
-
-/**
- * Procura um pedido de técnico na frase. Devolve 'pedido', 'recusa' (quando há
- * um "não" ligado ao pedido, como em "não quero abrir chamado") ou null.
- */
-function interpretarPedidoDeTecnico(textoNormalizado) {
-  for (var i = 0; i < PEDIDOS_DE_TECNICO.length; i++) {
-    var posicao = textoNormalizado.indexOf(PEDIDOS_DE_TECNICO[i]);
-    if (posicao === -1) continue;
-    var antes = textoNormalizado.slice(0, posicao);
-    return /\bnao( (quero|queria|preciso|precisa|precisava|vou|pode|e para))?( mais)? $/.test(antes) ? 'recusa' : 'pedido';
+  if (!texto) {
+    return respostaTexto('Por enquanto eu só entendo mensagens de texto. Pode me contar o problema por escrito?');
   }
-  return null;
+  if (texto.length > MAX_CARACTERES_MENSAGEM) {
+    return respostaTexto('Sua mensagem ficou muito longa para mim. Pode resumir o problema em até ' + MAX_CARACTERES_MENSAGEM + ' caracteres?');
+  }
+
+  var estado = lerEstado(id);
+  var textoNormalizado = normalizar(texto);
+
+  if (estado.etapa === ETAPA_ABRINDO) return avisarAberturaEmAndamento();
+  if (estado.etapa === ETAPA_PROBLEMA) return receberProblema(id, estado, texto);
+
+  if (estado.etapa === ETAPA_CONFIRMACAO) {
+    var confirmacao = interpretarConfirmacao(textoNormalizado);
+    if (confirmacao === 'sim') return abrirChamadoConfirmado(id, nomeUsuario);
+    if (confirmacao === 'nao') return cancelarChamado(id, estado, texto);
+  } else if (interpretarPedidoDeTecnico(textoNormalizado) === 'pedido') {
+    return receberPedidoDeTecnico(id, estado, texto);
+  }
+
+  return conversarComIa(id, nomeUsuario, estado, texto);
 }
 
-/**
- * Interpreta a resposta à pergunta "posso abrir um chamado?". O "sim" só vale
- * quando a mensagem inteira é uma confirmação conhecida: "e se eu abrir chamado
- * amanhã?" não abre nada. Na dúvida devolve null, e quem interpreta é a IA.
- */
-function interpretarConfirmacao(textoNormalizado) {
-  if (RESPOSTAS_SIM.indexOf(textoNormalizado) !== -1) return 'sim';
-  if (RESPOSTAS_NAO.indexOf(textoNormalizado) !== -1) return 'nao';
-  var semSim = textoNormalizado.replace(/^sim /, '');
-  var pedidoPuro = semSim.replace(/^(pode|quero) /, '');
-  if (PEDIDOS_DE_TECNICO.indexOf(semSim) !== -1 || PEDIDOS_DE_TECNICO.indexOf(pedidoPuro) !== -1) return 'sim';
-  return interpretarPedidoDeTecnico(textoNormalizado) === 'recusa' ? 'nao' : null;
+/** Responde à pessoa e guarda a troca de mensagens. */
+function responder(id, estado, texto, resposta) {
+  registrarTroca(estado, texto, resposta);
+  salvarEstado(id, estado);
+  return respostaTexto(resposta);
 }
 
-/** Guarda no histórico uma troca de mensagens que não passou pela IA. */
-function registrarTroca(estado, textoUsuario, textoResposta) {
-  estado.historico = estado.historico.concat([
-    { role: 'user', parts: [{ text: textoUsuario }] },
-    { role: 'model', parts: [{ text: textoResposta }] }
-  ]);
+/** A pessoa pediu um técnico: usa o que ela já contou ou pergunta qual é o problema. */
+function receberPedidoDeTecnico(id, estado, texto) {
+  var problema = juntarRelatos(estado.historico, texto);
+  if (problema) return proporChamado(id, estado, texto, problema);
+
+  estado.etapa = ETAPA_PROBLEMA;
+  return responder(id, estado, texto, 'Claro! Antes, me conte em uma mensagem qual é o problema e onde ele acontece, para o técnico já chegar sabendo.');
 }
 
-function cancelarProposta(estado) {
-  estado.aguardandoConfirmacao = false;
+/** Recebe a descrição pedida. Se ela não vier, segue assim mesmo, para não prender a pessoa. */
+function receberProblema(id, estado, texto) {
+  if (interpretarConfirmacao(normalizar(texto)) === 'nao') return cancelarChamado(id, estado, texto);
+  return proporChamado(id, estado, texto, descreveProblema(texto) ? texto : 'Pedido de técnico, sem descrição do problema.');
+}
+
+/** Mostra o que vai no chamado e pede o "sim". */
+function proporChamado(id, estado, texto, problema) {
+  estado.etapa = ETAPA_CONFIRMACAO;
+  estado.categoriaProposta = GLPI_CATEGORIA_PADRAO;
+  estado.resumoProblema = problema.slice(0, MAX_CARACTERES_RESUMO);
+  return responder(id, estado, texto, 'Posso abrir um chamado com esta descrição? (sim ou não)\n"' + estado.resumoProblema + '"');
+}
+
+function cancelarChamado(id, estado, texto) {
+  voltarParaConversa(estado);
+  return responder(id, estado, texto, 'Tudo bem, não vou abrir o chamado. Posso ajudar com mais alguma coisa?');
+}
+
+function voltarParaConversa(estado) {
+  estado.etapa = ETAPA_CONVERSA;
   estado.categoriaProposta = null;
   estado.resumoProblema = '';
 }
 
+function avisarAberturaEmAndamento() {
+  return respostaTexto('Já recebi sua confirmação e estou cuidando do chamado. O protocolo aparece aqui na conversa.');
+}
+
 /**
- * Fluxo principal de atendimento.
- *
- * 1. Recupera a memória da conversa (reinicia após inatividade).
- * 2. Se há uma proposta de chamado, trata o "sim" e o "não" no próprio código.
- * 3. Se o usuário pedir um técnico, pergunta se pode abrir o chamado.
- * 4. Nos outros casos, consulta a IA, que responde em JSON estruturado.
- *
- * O chamado só é aberto com uma proposta pendente e a confirmação do usuário. Os
- * passos 2 e 3 não dependem da IA e funcionam mesmo com ela fora do ar.
+ * Abre o chamado e informa o protocolo. A memória só é apagada depois que o GLPI
+ * confirma a abertura: se algo falhar, a pessoa pode tentar de novo sem repetir
+ * o que já contou.
  */
-function tratarMensagem(event) {
-  var id = idDoUsuario(event);
-  var nomeUsuario = nomeDoUsuario(event);
-  var texto = textoDaMensagem(event).trim();
-  var textoNormalizado = normalizar(texto);
+function abrirChamadoConfirmado(id, nomeUsuario) {
+  var estado = reservarAbertura(id);
+  if (!estado) return avisarAberturaEmAndamento();
 
-  var estado = lerEstado(id);
-  if (estado.ultimaInteracao && (Date.now() - estado.ultimaInteracao) > LIMITE_INATIVIDADE_MS) {
-    limparEstado(id);
-    estado = { historico: [], aguardandoConfirmacao: false, categoriaProposta: null, resumoProblema: '', ultimaInteracao: null };
-  }
-
-  if (estado.aguardandoConfirmacao) {
-    var confirmacao = interpretarConfirmacao(textoNormalizado);
-    if (confirmacao === 'sim') {
-      return escalarParaGlpi(id, nomeUsuario, estado.resumoProblema || texto, estado.categoriaProposta);
-    }
-    if (confirmacao === 'nao') {
-      var respostaRecusa = 'Tudo bem, não vou abrir o chamado. Posso ajudar com mais alguma coisa?';
-      cancelarProposta(estado);
-      registrarTroca(estado, texto, respostaRecusa);
-      salvarEstado(id, estado);
-      return respostaTexto(respostaRecusa);
-    }
-  } else if (interpretarPedidoDeTecnico(textoNormalizado) === 'pedido') {
-    var pergunta = 'Posso abrir um chamado para um técnico continuar o atendimento? (sim ou não)';
-    estado.aguardandoConfirmacao = true;
-    estado.categoriaProposta = GLPI_CATEGORIA_PADRAO;
-    estado.resumoProblema = resumirHistorico(estado.historico) || texto;
-    registrarTroca(estado, texto, pergunta);
+  var protocolo;
+  try {
+    protocolo = glpiAbrirChamado(nomeUsuario, estado.resumoProblema, estado.categoriaProposta);
+  } catch (erro) {
+    console.log('ERRO abrirChamadoConfirmado: ' + erro);
+    estado.etapa = ETAPA_CONFIRMACAO;
     salvarEstado(id, estado);
-    return respostaTexto(pergunta);
+    return respostaTexto('Tive um problema técnico ao abrir o chamado agora (falha de comunicação com o sistema de chamados). Não se preocupe, não perdi o que você me contou. Digite "abrir chamado" em alguns instantes para eu tentar outra vez, ou fale direto com o suporte de TI se for urgente.');
   }
 
-  var contentsParaEnviar = estado.historico.slice(-MAX_HISTORICO_ENVIO).concat([{ role: 'user', parts: [{ text: texto }] }]);
+  limparEstado(id);
+  var link = linkDoChamado(protocolo);
+  return respostaTexto('Prontinho, já abri um chamado para o suporte de TI continuar o atendimento.\nProtocolo: #' + protocolo +
+    (link ? '\nAcompanhe por aqui: ' + link : '') +
+    '\nVocê também pode acompanhar as atualizações pelo seu e-mail, caso prefira.');
+}
 
+/**
+ * Consulta a IA e aplica o que ela sugeriu. A IA pode propor, confirmar ou
+ * cancelar, mas confirmar só tem efeito quando já havia uma proposta.
+ */
+function conversarComIa(id, nomeUsuario, estado, texto) {
   var ia;
   try {
-    ia = consultarGemini(contentsParaEnviar, estado, nomeUsuario);
-  } catch (erroIa) {
-    console.log('ERRO consultarGemini: ' + erroIa);
+    var mensagens = estado.historico.slice(-MAX_HISTORICO_ENVIO).concat([{ role: 'user', parts: [{ text: texto }] }]);
+    ia = consultarGemini(mensagens, estado, nomeUsuario);
+  } catch (erro) {
+    console.log('ERRO consultarGemini: ' + erro);
     return respostaTexto('Desculpa, tive um problema para processar sua mensagem agora. Pode tentar novamente? Se preferir, digite "falar com técnico" para abrir um chamado.');
   }
 
-  var respostaFinal = ia.resposta || 'Não entendi bem, pode explicar de outro jeito?';
-  estado.historico = contentsParaEnviar.concat([{ role: 'model', parts: [{ text: respostaFinal }] }]);
+  var aguardandoConfirmacao = estado.etapa === ETAPA_CONFIRMACAO;
+  if (aguardandoConfirmacao && ia.confirmar_abertura) return abrirChamadoConfirmado(id, nomeUsuario);
 
-  if (estado.aguardandoConfirmacao && ia.confirmar_abertura) {
-    var categoriaFinal = estado.categoriaProposta || mapearCategoria(ia.categoria);
-    var resumoFinal = estado.resumoProblema || ia.resumo || texto;
-    salvarEstado(id, estado);
-    return escalarParaGlpi(id, nomeUsuario, resumoFinal, categoriaFinal);
-  }
-
-  if (estado.aguardandoConfirmacao && ia.cancelar_chamado) {
-    cancelarProposta(estado);
-    salvarEstado(id, estado);
-    return respostaTexto(respostaFinal);
-  }
-
-  if (!estado.aguardandoConfirmacao && ia.propor_chamado) {
-    estado.aguardandoConfirmacao = true;
+  if (aguardandoConfirmacao && ia.cancelar_chamado) {
+    voltarParaConversa(estado);
+  } else if (ia.propor_chamado) {
+    estado.etapa = ETAPA_CONFIRMACAO;
     estado.categoriaProposta = mapearCategoria(ia.categoria);
-    estado.resumoProblema = ia.resumo || texto;
-    salvarEstado(id, estado);
-    return respostaTexto(respostaFinal);
+    estado.resumoProblema = ia.resumo || estado.resumoProblema || texto.slice(0, MAX_CARACTERES_RESUMO);
   }
-
-  salvarEstado(id, estado);
-  return respostaTexto(respostaFinal);
+  return responder(id, estado, texto, ia.resposta);
 }
 
-/** Junta as mensagens do usuário para usar como descrição do chamado. */
-function resumirHistorico(historico) {
-  if (!historico || !historico.length) return '';
-  var mensagensUsuario = [];
-  for (var i = 0; i < historico.length; i++) {
-    if (historico[i].role === 'user' && historico[i].parts && historico[i].parts[0]) {
-      mensagensUsuario.push(historico[i].parts[0].text);
-    }
-  }
-  return mensagensUsuario.join(' / ').slice(0, 500);
+/** Junta o que a pessoa contou até aqui, sem saudações nem o próprio pedido de técnico. */
+function juntarRelatos(historico, textoAtual) {
+  return historico
+    .filter(function (mensagem) { return mensagem.role === 'user'; })
+    .map(function (mensagem) { return mensagem.parts[0].text; })
+    .concat(textoAtual)
+    .filter(descreveProblema)
+    .join(' / ');
 }
 
 /** Converte a categoria devolvida pela IA no ID de categoria do GLPI. */
