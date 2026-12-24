@@ -1,5 +1,13 @@
 # Histórico de versões
 
+## [1.1.0] — dezembro/2026
+
+- **Correção:** "não quero abrir chamado" abria um chamado. Agora a recusa é reconhecida, e todo pedido de técnico passa por uma confirmação.
+- **Correção:** em um erro inesperado, a mensagem prometia um chamado que não era aberto.
+- **Segurança:** a chave do Gemini saiu do endereço da chamada e vai no cabeçalho.
+- O "sim" e o "não" mais comuns são reconhecidos pelo código, então a confirmação funciona mesmo com a IA fora do ar.
+- Testes: de 8 para 18.
+
 ## [1.0.0] — versão pública (setembro/2026)
 
 - Código organizado em módulos: `Config`, `Main`, `Estado`, `Gemini` e `Glpi`.
