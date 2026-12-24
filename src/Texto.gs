@@ -14,6 +14,8 @@ var RESPOSTAS_NAO = ['nao', 'n', 'nao quero', 'nao precisa', 'nao obrigado', 'na
 // Palavras de saudação e de pedido, que sozinhas não dizem qual é o problema.
 var PALAVRAS_SEM_DETALHE = ['oi', 'ola', 'bom', 'boa', 'dia', 'tarde', 'noite', 'tudo', 'bem', 'sim', 'nao', 'ok', 'obrigado', 'obrigada', 'por', 'favor', 'eu', 'quero', 'queria', 'preciso', 'gostaria', 'pode', 'de', 'um', 'uma', 'o', 'a', 'com', 'ajuda', 'suporte', 'ti'];
 
+var SENHA_ESCONDIDA = '[senha removida]';
+
 /** Deixa o texto em minúsculas, sem acentos nem pontuação, para comparar frases. */
 function normalizar(texto) {
   return texto.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -64,9 +66,33 @@ function limparNome(nome) {
   return nome.replace(/[^\p{L}\p{M} .'-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
 }
 
-/** Impede que o texto da pessoa vire HTML no GLPI, que guarda a descrição nesse formato. */
-function escaparHtml(texto) {
-  return texto.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+/**
+ * Prepara a descrição para o GLPI, que a guarda em HTML: o que a pessoa escreveu
+ * continua sendo texto, e as quebras de linha são mantidas.
+ */
+function textoParaHtml(texto) {
+  return texto.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/\r?\n/g, '<br>');
+}
+
+/**
+ * Esconde senhas escritas como "minha senha é Abc123", "senha: Abc123" ou "a senha
+ * Abc123 não entra". Só age quando a palavra tem número ou símbolo, para não
+ * apagar "a senha é inválida". Uma senha só com letras passa despercebida.
+ */
+function esconderSenhas(texto) {
+  return texto
+    .replace(/((?:senha|password)[^\n.!?:=]{0,30}?(?:\s(?:é|eh|era)\s+|\s*[:=]\s*))(\S+)/gi, function (trecho, antes, palavra) {
+      return /[\d@#$%&*!_+]/.test(palavra.replace(/[.,;!?)]+$/, '')) ? antes + SENHA_ESCONDIDA : trecho;
+    })
+    .replace(/((?:senha|password)\s+)(?=\S*\d)(?=\S*[a-z])\S{6,}/gi, '$1' + SENHA_ESCONDIDA);
+}
+
+/** Acrescenta a mensagem ao que já se sabe do problema. Se passar do limite, corta o mais antigo. */
+function juntarRelato(resumo, texto) {
+  if (!descreveProblema(texto)) return resumo;
+  var completo = resumo ? resumo + ' / ' + texto : texto;
+  if (completo.length <= MAX_CARACTERES_RESUMO) return completo;
+  return '…' + completo.slice(1 - MAX_CARACTERES_RESUMO);
 }
 
 /**

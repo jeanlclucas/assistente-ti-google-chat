@@ -19,6 +19,8 @@ const PROPRIEDADES = {
   GLPI_URL_PAINEL: 'https://glpi.exemplo.com'
 };
 
+const CHAVE_ESTADO = 'estado_users/123|spaces/privado';
+
 /** Resposta da IA no formato combinado. Cada teste muda só os campos que importam. */
 const ia = (campos) => ({
   resposta: 'Certo!',
@@ -108,12 +110,16 @@ function criarAmbiente({ gemini = [], glpi = [], props = {}, aoAbrirChamado = ()
     logs,
     trava,
     enviarEvento: (evento) => textoDe(ctx.onMessage(evento)),
-    enviar: (texto, usuario = 'users/123', nome = 'Maria') =>
-      textoDe(ctx.onMessage({ chat: { user: { name: usuario, displayName: nome }, messagePayload: { message: { text: texto } } } })),
-    estado: (usuario = 'users/123') => {
-      const bruto = cache.get('estado_' + usuario);
-      return bruto ? JSON.parse(bruto) : null;
-    },
+    enviar: (texto, { usuario = 'users/123', nome = 'Maria', email, espaco = 'spaces/privado', argumentText } = {}) =>
+      textoDe(ctx.onMessage({
+        chat: {
+          user: { name: usuario, displayName: nome, email },
+          space: { name: espaco },
+          messagePayload: { message: { text: texto, argumentText } }
+        }
+      })),
+    estado: () => JSON.parse(cache.get(CHAVE_ESTADO) ?? 'null'),
+    definirEstado: (estado) => cache.set(CHAVE_ESTADO, JSON.stringify(estado)),
     chamadasGemini: () => chamadasPara('generativelanguage'),
     chamadasToken: () => chamadasPara('/token'),
     chamados: () => chamadasPara('/Assistance/Ticket').map((c) => JSON.parse(c.opcoes.payload)),

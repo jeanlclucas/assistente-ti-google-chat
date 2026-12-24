@@ -1,5 +1,6 @@
 /**
- * Memória da conversa por usuário, guardada no CacheService do Apps Script.
+ * Memória da conversa, guardada no CacheService do Apps Script. Cada pessoa tem
+ * uma conversa por espaço: o que foi dito no privado não aparece em um grupo.
  *
  * A etapa diz o que o assistente espera da próxima mensagem. Um chamado só pode
  * ser aberto a partir de ETAPA_CONFIRMACAO.
@@ -10,8 +11,14 @@ var ETAPA_PROBLEMA = 'problema';       // a pessoa pediu um técnico, mas não d
 var ETAPA_CONFIRMACAO = 'confirmacao'; // falta o "sim" para abrir o chamado
 var ETAPA_ABRINDO = 'abrindo';         // o "sim" chegou e o GLPI está sendo chamado
 
+var SEIS_HORAS_S = 21600; // máximo do CacheService
+
+/**
+ * resumoProblema e categoria descrevem o problema em andamento, e são o que vai
+ * no chamado. ultimoProtocolo serve para repetir o número a quem não o viu.
+ */
 function novoEstado() {
-  return { etapa: ETAPA_CONVERSA, historico: [], categoriaProposta: null, resumoProblema: '', ultimaInteracao: null };
+  return { etapa: ETAPA_CONVERSA, historico: [], resumoProblema: '', categoria: null, ultimoProtocolo: null, ultimaInteracao: null };
 }
 
 /** Lê a memória da pessoa. Sem memória, ou depois da inatividade, começa do zero. */
@@ -31,7 +38,7 @@ function lerEstado(id) {
 function salvarEstado(id, estado) {
   estado.ultimaInteracao = Date.now();
   estado.historico = estado.historico.slice(-MAX_HISTORICO);
-  CacheService.getScriptCache().put('estado_' + id, JSON.stringify(estado), 21600); // 6 h, máximo do CacheService
+  CacheService.getScriptCache().put('estado_' + id, JSON.stringify(estado), SEIS_HORAS_S);
 }
 
 function limparEstado(id) {
@@ -63,4 +70,12 @@ function reservarAbertura(id) {
   } finally {
     trava.releaseLock();
   }
+}
+
+function contarChamados(idUsuario) {
+  return Number(CacheService.getScriptCache().get('chamados_' + idUsuario)) || 0;
+}
+
+function somarChamado(idUsuario) {
+  CacheService.getScriptCache().put('chamados_' + idUsuario, String(contarChamados(idUsuario) + 1), SEIS_HORAS_S);
 }
