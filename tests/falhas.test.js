@@ -11,7 +11,7 @@ test('mantém a conversa quando o GLPI falha, e "abrir chamado" tenta de novo', 
   amb.enviar('estou sem internet no laboratório 3');
   assert.match(amb.enviar('sim'), /não perdi o que você me contou/);
   assert.match(amb.enviar('abrir chamado'), /Protocolo: #88/);
-  assert.equal(amb.chamados()[1].content, 'Sem internet no laboratório 3');
+  assert.match(amb.chamados()[1].content, /^Sem internet no laboratório 3<br>/);
 });
 
 test('renova o token uma vez quando o GLPI responde 401', () => {
@@ -26,8 +26,8 @@ test('reaproveita o token do GLPI em cache entre chamados', () => {
   const amb = criarAmbiente({ glpi: [chamadoCriado(1), chamadoCriado(2)] });
 
   for (const usuario of ['users/1', 'users/2']) {
-    amb.enviar('o mouse quebrou, abrir chamado', usuario);
-    amb.enviar('sim', usuario);
+    amb.enviar('o mouse quebrou, abrir chamado', { usuario });
+    amb.enviar('sim', { usuario });
   }
 
   assert.equal(amb.chamados().length, 2);
@@ -63,16 +63,14 @@ test('mensagens que chegam juntas só reservam a abertura uma vez', () => {
   const amb = criarAmbiente({ gemini: [PROPOSTA] });
   amb.enviar('estou sem internet');
 
-  assert.ok(amb.ctx.reservarAbertura('users/123'));
-  assert.equal(amb.ctx.reservarAbertura('users/123'), null);
+  assert.ok(amb.ctx.reservarAbertura('users/123|spaces/privado'));
+  assert.equal(amb.ctx.reservarAbertura('users/123|spaces/privado'), null);
   assert.equal(amb.trava.ocupada, false, 'a trava é sempre liberada');
 });
 
 test('abertura interrompida pode ser confirmada de novo depois de 2 minutos', () => {
   const amb = criarAmbiente({ glpi: [chamadoCriado(60)] });
-  amb.cache.set('estado_users/123', JSON.stringify({
-    etapa: 'abrindo', historico: [], resumoProblema: 'Sem internet', ultimaInteracao: Date.now() - 3 * 60 * 1000
-  }));
+  amb.definirEstado({ etapa: 'abrindo', resumoProblema: 'Sem internet', ultimaInteracao: Date.now() - 3 * 60 * 1000 });
 
   assert.match(amb.enviar('sim'), /Protocolo: #60/);
 });
@@ -93,6 +91,34 @@ test('falha total da IA gera uma resposta amigável', () => {
 
   assert.match(amb.enviar('não consigo acessar o AVA'), /tive um problema para processar sua mensagem/);
   assert.ok(amb.logs.some((l) => l.startsWith('ERRO consultarGemini')));
+});
+
+test('com a IA fora do ar, o relato é guardado para o chamado', () => {
+  const amb = criarAmbiente({ gemini: [{ erro: 503 }, { erro: 503 }] });
+
+  amb.enviar('a impressora do segundo andar travou');
+  assert.match(amb.enviar('falar com técnico'), /Posso abrir um chamado[^]*"a impressora do segundo andar travou"/);
+});
+
+test('o protocolo é informado mesmo se a memória falhar depois da abertura', () => {
+  const amb = criarAmbiente({
+    glpi: [chamadoCriado(70)],
+    aoAbrirChamado: () => { amb.cache.set = () => { throw new Error('cache fora do ar'); }; }
+  });
+
+  amb.enviar('o mouse quebrou, abrir chamado');
+  assert.match(amb.enviar('sim'), /Protocolo: #70/);
+});
+
+test('pede à IA uma resposta curta, com espaço para ela pensar', () => {
+  const amb = criarAmbiente({ gemini: [ia()] });
+
+  amb.enviar('oi');
+
+  const { generationConfig } = JSON.parse(amb.chamadasGemini()[0].opcoes.payload);
+  assert.equal(generationConfig.thinkingConfig.thinkingLevel, 'low');
+  assert.ok(generationConfig.maxOutputTokens >= 2048);
+  assert.equal('temperature' in generationConfig, false, 'parâmetro descontinuado pelo Gemini');
 });
 
 test('erro inesperado não promete um chamado que não foi aberto', () => {

@@ -25,8 +25,8 @@ test('fluxo completo: a IA propõe, a pessoa confirma e o chamado é aberto', ()
 
   assert.match(texto, /Protocolo: #123/);
   assert.match(texto, /ticket\.form\.php\?id=123/);
-  assert.equal(amb.estado(), null, 'a memória é apagada depois que o chamado é aberto');
-  assert.equal(amb.chamados()[0].content, 'Impressora do bloco B não imprime');
+  assert.deepEqual(amb.estado().historico, [], 'a conversa recomeça depois que o chamado é aberto');
+  assert.equal(amb.chamados()[0].content, 'Impressora do bloco B não imprime<br><br>Pedido por: Maria');
   assert.equal(amb.chamados()[0].category.id, amb.ctx.GLPI_CATEGORIA_IMPRESSORA);
 });
 
@@ -47,7 +47,7 @@ test('pedido de técnico sem contexto pergunta qual é o problema antes de propo
   assert.match(amb.enviar('Sim, pode abrir!'), /Protocolo: #77/);
 
   assert.equal(amb.chamadasGemini().length, 0, 'todo o caminho funciona sem a IA');
-  assert.equal(amb.chamados()[0].content, 'o projetor da sala 12 não liga');
+  assert.match(amb.chamados()[0].content, /^o projetor da sala 12 não liga<br>/);
 });
 
 test('quem insiste no técnico sem contar o problema não fica preso', () => {
@@ -65,12 +65,69 @@ test('dá para desistir na hora de contar o problema', () => {
   assert.equal(amb.estado().etapa, 'conversa');
 });
 
-test('pedido de técnico aproveita o que a pessoa já contou', () => {
-  const amb = criarAmbiente({ gemini: [ia(), ia()] });
+test('pedido de técnico aproveita o resumo e a categoria da IA', () => {
+  const amb = criarAmbiente({ gemini: [ia({ resumo: 'Wi-Fi cai toda hora', categoria: 'rede' })], glpi: [chamadoCriado(4)] });
 
-  amb.enviar('boa tarde');
   amb.enviar('o wi-fi cai toda hora');
-  assert.match(amb.enviar('já reiniciei e nada, quero um técnico'), /"o wi-fi cai toda hora \/ já reiniciei e nada, quero um técnico"/);
+  assert.match(amb.enviar('já reiniciei e nada, quero um técnico'), /"Wi-Fi cai toda hora \/ já reiniciei e nada, quero um técnico"/);
+
+  amb.enviar('sim');
+  assert.equal(amb.chamados()[0].category.id, amb.ctx.GLPI_CATEGORIA_REDE);
+});
+
+test('problema já resolvido não entra no chamado seguinte', () => {
+  const amb = criarAmbiente({ gemini: [ia({ resumo: 'Wi-Fi caiu', categoria: 'rede' }), ia({ resumo: '' })], glpi: [chamadoCriado(4)] });
+
+  amb.enviar('o wi-fi caiu');
+  amb.enviar('voltou, obrigada');
+  assert.match(amb.enviar('o monitor queimou, abrir chamado'), /"o monitor queimou, abrir chamado"/);
+
+  amb.enviar('sim');
+  assert.equal(amb.chamados()[0].category.id, amb.ctx.GLPI_CATEGORIA_PADRAO);
+});
+
+test('descrição longa perde o começo, e não o que a pessoa contou por último', () => {
+  const amb = criarAmbiente({ gemini: [ia({ resumo: 'a'.repeat(500) })] });
+
+  amb.enviar('problema longo');
+  const texto = amb.enviar('agora saiu fumaça, abrir chamado');
+
+  assert.match(texto, /agora saiu fumaça, abrir chamado"$/);
+  assert.equal(amb.estado().resumoProblema.length, 500);
+});
+
+test('se a IA confirma o que nunca propôs, o código pergunta em vez de dizer que abriu', () => {
+  const amb = criarAmbiente({
+    gemini: [
+      ia({ resposta: 'Posso abrir um chamado? (sim ou não)', resumo: 'Computador não liga' }),
+      ia({ resposta: 'Pronto, chamado aberto!', confirmar_abertura: true, resumo: 'Computador não liga' })
+    ],
+    glpi: [chamadoCriado(15)]
+  });
+
+  amb.enviar('meu computador não liga');
+  assert.match(amb.enviar('sim'), /Posso abrir um chamado com esta descrição[^]*"Computador não liga"/);
+  assert.match(amb.enviar('sim'), /Protocolo: #15/);
+});
+
+test('"sim" repetido depois da abertura mostra o protocolo de novo', () => {
+  const amb = criarAmbiente({ gemini: [ia({ resposta: 'O teclado é sem fio?' }), ia({ resposta: 'Entendi.' })], glpi: [chamadoCriado(31)] });
+
+  amb.enviar('o mouse quebrou, abrir chamado');
+  amb.enviar('sim');
+
+  assert.equal(amb.enviar('sim'), 'Seu chamado já está aberto. Protocolo: #31');
+
+  amb.enviar('agora o teclado falhou');
+  assert.equal(amb.enviar('sim'), 'Entendi.', 'em outro assunto, o "sim" responde à nova pergunta');
+});
+
+test('em grupos, a menção ao assistente não atrapalha o "sim"', () => {
+  const amb = criarAmbiente({ glpi: [chamadoCriado(8)] });
+  const enviar = (texto) => amb.enviar('@Assistente de TI ' + texto, { espaco: 'spaces/grupo', argumentText: ' ' + texto });
+
+  enviar('o mouse quebrou, abrir chamado');
+  assert.match(enviar('sim'), /Protocolo: #8/);
 });
 
 test('quem diz que não quer abrir chamado continua a conversa', () => {
@@ -93,9 +150,9 @@ test('recusar a abertura cancela a proposta sem consultar a IA', () => {
 });
 
 test('um "sim" solto, sem proposta, não abre nada', () => {
-  const amb = criarAmbiente({ gemini: [ia({ resposta: 'Como posso ajudar?', confirmar_abertura: true })] });
+  const amb = criarAmbiente({ gemini: [ia({ confirmar_abertura: true })] });
 
-  assert.equal(amb.enviar('sim'), 'Como posso ajudar?');
+  assert.match(amb.enviar('sim'), /Posso abrir um chamado[^]*sem descrição/);
   assert.equal(amb.chamados().length, 0);
 });
 
@@ -129,17 +186,17 @@ test('correção durante a confirmação atualiza o resumo do chamado', () => {
   amb.enviar('errei, é na sala 21');
   amb.enviar('sim');
 
-  assert.equal(amb.chamados()[0].content, 'Projetor da sala 21');
+  assert.match(amb.chamados()[0].content, /^Projetor da sala 21<br>/);
 });
 
 test('reinicia a conversa depois de 1 hora sem mensagens', () => {
   const amb = criarAmbiente({ gemini: [ia()] });
-  amb.cache.set('estado_users/123', JSON.stringify({
+  amb.definirEstado({
     etapa: 'confirmacao',
     historico: [{ role: 'user', parts: [{ text: 'mensagem antiga' }] }],
     resumoProblema: 'problema antigo',
     ultimaInteracao: Date.now() - 2 * 60 * 60 * 1000
-  }));
+  });
 
   amb.enviar('sim');
 

@@ -24,6 +24,7 @@ var MAX_HISTORICO_ENVIO = 8;                 // mensagens enviadas ao modelo a c
 var LIMITE_ABERTURA_MS = 2 * 60 * 1000;      // depois disso, uma abertura interrompida pode ser refeita
 var MAX_CARACTERES_MENSAGEM = 2000;          // mensagens maiores são recusadas, com aviso
 var MAX_CARACTERES_RESUMO = 500;             // descrição enviada ao GLPI
+var MAX_CHAMADOS_POR_PESSOA = 5;             // a contagem zera 6 h depois do último chamado
 
 /**
  * Base de conhecimento de nível 1 usada pela IA.
