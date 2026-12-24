@@ -1,13 +1,20 @@
 {
   "name": "assistente-ti-google-chat",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "Assistente de suporte de TI para Google Chat com IA (Gemini) e abertura de chamados no GLPI, feito em Google Apps Script.",
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "lint": "eslint ."
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22.13"
   },
-  "author": "Jean Lucas Carvalho"
+  "author": "Jean Lucas Carvalho",
+  "license": "MIT",
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1"
+  }
 }
