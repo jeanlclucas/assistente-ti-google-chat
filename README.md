@@ -23,8 +23,9 @@ Ele roda dentro do Google Workspace, sem servidor próprio. Esta é uma versão 
 - **Entende mensagens informais**, como "meu pc não liga", e faz uma pergunta por vez.
 - **Orienta nos problemas simples** com uma base de conhecimento que cada organização configura.
 - **Pede confirmação antes de abrir um chamado**, mesmo quando a pessoa já pediu um técnico.
-- **Funciona sem a IA no essencial:** se o Gemini estiver fora do ar, ainda dá para pedir um técnico e abrir o chamado.
+- **Funciona sem a IA no essencial:** se o Gemini estiver fora do ar, ele guarda o relato, e ainda dá para pedir um técnico e abrir o chamado.
 - **Não perde a conversa** se o GLPI falhar: a pessoa tenta de novo sem repetir o que contou.
+- **Protege quem conversa:** esconde senhas digitadas por engano e separa o que foi dito no privado do que aparece em um grupo.
 
 ## Como funciona
 
@@ -74,6 +75,7 @@ stateDiagram-v2
 |---|---|---|
 | O assistente esquecia a conversa quando o GLPI falhava | A memória era apagada antes de o chamado ser aberto, o que descobri pelos logs | Apagar só depois da confirmação do GLPI, com teste |
 | "Não quero abrir chamado" abria um chamado | O código procurava "abrir chamado" em qualquer parte da frase | Reconhecer a recusa e sempre pedir confirmação, com teste |
+| A IA podia dizer "chamado aberto" sem nenhum chamado existir | Se ela perguntasse "posso abrir?" sem avisar o código, o "sim" era ignorado | Se a IA confirma algo que não propôs, o código descarta a resposta dela e faz a pergunta, com teste |
 | O Google Chat desistia de esperar | O modelo ficava lento ou sobrecarregado (erro 503), e havia duas tentativas | Uma tentativa por modelo e troca automática para o reserva |
 
 ## Segurança
@@ -82,10 +84,10 @@ O [modelo de ameaças](docs/ameacas.md) lista o que pode dar errado de propósit
 
 ## Limitações
 
-- Os testes simulam o Google Chat, o Gemini e o GLPI. A versão 1.2 ainda não foi testada em um ambiente real.
-- Não há limite de chamados por pessoa.
-- Uma senha digitada na conversa segue para a IA, sem aviso.
-- O chamado é aberto pela conta de serviço, com o nome da pessoa no título, e não como solicitante.
+- Os testes simulam o Google Chat, o Gemini e o GLPI. A versão 1.3 ainda não foi testada em um ambiente real.
+- Uma senha só com letras não é reconhecida.
+- O limite de 5 chamados por pessoa fica em cache, que o Google pode limpar antes da hora.
+- O chamado é aberto pela conta de serviço, com o nome e o e-mail da pessoa na descrição, e não como solicitante.
 
 ## Tecnologias
 
@@ -152,7 +154,6 @@ assistente-ti-google-chat/
 
 ## Próximos passos
 
-- Limitar os chamados por pessoa e avisar quando alguém digitar uma senha.
 - Registrar a pessoa como solicitante no GLPI.
 - Botões de "Sim" e "Não" no Google Chat.
 - Consultar o andamento de um chamado pelo número.

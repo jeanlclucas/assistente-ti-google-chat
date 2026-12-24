@@ -5,7 +5,7 @@ O que pode dar errado de propósito neste projeto, o que já protege contra isso
 ## O que proteger
 
 - **Credenciais:** chave do Gemini, cliente OAuth e conta de serviço do GLPI.
-- **Conversas:** podem trazer nome, setor e até uma senha que a pessoa digitou sem pensar.
+- **Conversas:** podem trazer nome, e-mail, setor e até uma senha que a pessoa digitou sem pensar.
 - **Fila de chamados:** se encher de chamados falsos, a equipe de TI para de atender os verdadeiros.
 
 ## De onde vêm dados não confiáveis
@@ -32,13 +32,18 @@ A resposta da IA também está na lista: quem escreve a mensagem influencia o qu
 | Extrair as instruções ou a base de conhecimento (LLM07) | Nada sigiloso fica nelas. A regra que manda a IA recusar é só um reforço | Não se aplica |
 | Dados pessoais ou credenciais nos registros (LLM02) | Os erros levam só o código da resposta, sem o conteúdo | `os registros não guardam` |
 | Uma pessoa ver ou confirmar a conversa de outra | A memória é separada pelo ID do Google Chat, e um evento sem usuário é recusado | `cada pessoa tem a própria conversa` |
+| Algo dito no privado aparecer em um grupo | A memória também é separada por espaço | `o que foi dito no privado` |
+| Encher a fila com chamados confirmados | No máximo 5 por pessoa em sequência. A contagem zera 6 horas depois do último | `cada pessoa abre no máximo 5` |
+| Senha digitada ir para a IA, a memória ou o chamado (LLM02) | Senhas com número ou símbolo são trocadas por um aviso antes de tudo, e a pessoa é orientada a trocar a senha | `senha digitada na conversa` |
+| A IA dizer que abriu um chamado que não existe (LLM09) | Se ela confirma sem ter proposto, a resposta dela é descartada e o código faz a pergunta | `se a IA confirma o que nunca propôs` |
 | Dois chamados iguais por dois "sim" seguidos | Uma trava reserva a abertura antes de chamar o GLPI | `dois "sim" seguidos` |
 | Mensagens enormes para gastar a cota da IA (LLM10) | Limite de 2.000 caracteres por mensagem e de 8 mensagens de histórico | `longa demais` |
 
 ## O que ainda falta
 
-- **Limite por pessoa:** quem confirmar cada proposta ainda pode abrir muitos chamados. O nome da pessoa vai no título, o que ajuda a identificar, mas não impede.
-- **Senhas digitadas na conversa:** elas seguem para o Gemini e podem ir para o chamado. Falta detectar e avisar.
+- **Contagem de chamados:** fica no cache, que o Google pode limpar antes da hora. O limite segura um abuso simples, mas não é uma garantia.
+- **Senhas só com letras:** passam despercebidas, assim como as escritas longe da palavra "senha". E o assistente não consegue apagar a mensagem original do Google Chat.
+- **Limite de mensagens:** não há um limite por pessoa para as consultas à IA, só para os chamados.
 - **"Sim" interpretado pela IA:** quando a resposta não é um "sim" ou "não" conhecido, quem decide é a IA, e ela pode errar. O pior caso é um chamado que a própria pessoa tinha recebido como proposta.
 - **Resposta perdida do GLPI:** se o GLPI criar o chamado e a conexão cair antes da resposta, uma nova tentativa cria outro.
 - **Conta de serviço:** o login por usuário e senha é uma exigência do fluxo usado no GLPI. A conta deve ter permissão só para criar chamados.
