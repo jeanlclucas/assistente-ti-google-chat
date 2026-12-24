@@ -24,7 +24,7 @@ Em **Configurações do projeto → Propriedades do script**, cadastre:
 | Propriedade | Obrigatória | Descrição |
 |---|---|---|
 | `GEMINI_API_KEY` | sim | Chave da API Gemini |
-| `GEMINI_MODEL` | não | Modelo principal (padrão: `gemini-flash-latest`) |
+| `GEMINI_MODEL` | não | Modelo principal (padrão: `gemini-flash-latest`). Use um modelo Gemini 3 ou mais novo, porque os anteriores não aceitam o `thinkingLevel` |
 | `GLPI_API_URL` | sim | URL base da API v2 do GLPI |
 | `GLPI_CLIENT_ID` | sim | ID do cliente OAuth cadastrado no GLPI |
 | `GLPI_CLIENT_SECRET` | sim | Segredo do cliente OAuth |
