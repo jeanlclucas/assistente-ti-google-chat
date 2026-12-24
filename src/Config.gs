@@ -21,6 +21,9 @@ var GLPI_CATEGORIA_PADRAO = 5;
 var LIMITE_INATIVIDADE_MS = 60 * 60 * 1000; // reinicia o atendimento após 1 h sem mensagens
 var MAX_HISTORICO = 16;                      // mensagens guardadas por usuário
 var MAX_HISTORICO_ENVIO = 8;                 // mensagens enviadas ao modelo a cada chamada
+var LIMITE_ABERTURA_MS = 2 * 60 * 1000;      // depois disso, uma abertura interrompida pode ser refeita
+var MAX_CARACTERES_MENSAGEM = 2000;          // mensagens maiores são recusadas, com aviso
+var MAX_CARACTERES_RESUMO = 500;             // descrição enviada ao GLPI
 
 /**
  * Base de conhecimento de nível 1 usada pela IA.
