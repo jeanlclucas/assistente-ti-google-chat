@@ -68,11 +68,12 @@ function glpiEnviarChamado(cfg, chamado) {
 }
 
 /** Cria o chamado no GLPI e devolve o número (protocolo). */
-function glpiAbrirChamado(nomeUsuario, descricao, categoriaId) {
+function glpiAbrirChamado(pessoa, descricao, categoriaId) {
   var cfg = glpiConfig();
+  var nome = pessoa.nome || 'usuário sem nome';
   var chamado = {
-    name: 'Chamado via Chat - ' + (nomeUsuario || 'usuário sem nome'),
-    content: escaparHtml(descricao),
+    name: 'Chamado via Chat - ' + nome,
+    content: textoParaHtml(descricao + '\n\nPedido por: ' + nome + (pessoa.email ? ' (' + pessoa.email + ')' : '')),
     urgency: 3,
     impact: 3,
     priority: 3,
