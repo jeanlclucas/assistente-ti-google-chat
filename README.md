@@ -14,7 +14,7 @@ Assistente de suporte que conversa pelo **Google Chat**, orienta nos problemas m
 
 ## Sobre o projeto
 
-Criei este assistente no meu trabalho como assistente de TI, em uma instituição de ensino superior. A ideia é diminuir os pedidos repetidos, como senha, impressora e Wi-Fi, e fazer os chamados chegarem ao GLPI já descritos e na categoria certa.
+Criei este assistente no meu trabalho como técnico de TI, em uma instituição de ensino superior. A ideia é diminuir os pedidos repetidos, como senha, impressora e Wi-Fi, e fazer os chamados chegarem ao GLPI já descritos e na categoria certa.
 
 Ele roda dentro do Google Workspace, sem servidor próprio. Esta é uma versão genérica, feita para ser pública: não tem dados da instituição, e os procedimentos e as categorias são exemplos.
 
@@ -162,7 +162,7 @@ O que mudou em cada versão está no [CHANGELOG](CHANGELOG.md).
 
 ## Autor
 
-**Jean Lucas Carvalho**, assistente de TI, formado em Ciência da Computação.
+**Jean Lucas Carvalho**, técnico de TI, formado em Ciência da Computação.
 
 [LinkedIn](https://www.linkedin.com/in/jean-lucas-carvalho/) · [GitHub](https://github.com/jeanlclucas)
 
