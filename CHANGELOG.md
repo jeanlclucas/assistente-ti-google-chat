@@ -1,5 +1,16 @@
 # Histórico de versões
 
+## [1.3.0] — dezembro/2026
+
+- **Correção:** a IA podia dizer "chamado aberto" sem nenhum chamado existir. Se ela confirma algo que não propôs, o código faz a pergunta.
+- **Correção:** com a IA fora do ar, o relato da pessoa era perdido, e o assistente perguntava tudo de novo.
+- **Correção:** a memória era a mesma no privado e nos grupos. Agora cada espaço tem a sua conversa, e a menção ao assistente não atrapalha o "sim".
+- **Correção:** a descrição do chamado cortava a parte mais recente e incluía problemas já resolvidos.
+- **Gemini:** mais espaço para a resposta, porque o raciocínio do modelo conta no limite, e sem `temperature`, que foi descontinuado.
+- **Segurança:** senhas com número ou símbolo são escondidas, e cada pessoa abre no máximo 5 chamados em sequência.
+- O chamado leva o nome e o e-mail de quem pediu, e um "sim" repetido mostra o protocolo de novo.
+- Testes: de 34 para 47.
+
 ## [1.2.0] — dezembro/2026
 
 - Quem pede um técnico sem dizer o motivo agora é perguntado sobre o problema, e vê a descrição antes de confirmar.
