@@ -59,12 +59,63 @@ test('dois "sim" seguidos abrem um chamado só', () => {
   assert.equal(amb.chamados().length, 1);
 });
 
+/** Uma conversa em que `durante` acontece enquanto a IA ainda pensa na segunda mensagem. */
+function comMensagemNoMeio(durante, segunda) {
+  let vez = 0;
+  const amb = criarAmbiente({
+    gemini: [PROPOSTA, segunda, ia({ resposta: 'Entendi.' })],
+    glpi: [chamadoCriado(70), chamadoCriado(71)],
+    aoConsultarIa: () => { if (++vez === 2) durante(amb); }
+  });
+  amb.enviar('estou sem internet');
+  return amb;
+}
+
+test('"sim" enviado enquanto a IA lê um detalhe não deixa abrir um segundo chamado', () => {
+  for (const segunda of [PROPOSTA, ia({ confirmar_abertura: true }), { texto: '{}' }]) {
+    const amb = comMensagemNoMeio(() => assert.match(amb.enviar('sim'), /Protocolo: #70/), segunda);
+    // Com a resposta inválida, o modelo reserva também é chamado.
+    const resposta = amb.enviar('é no laboratório inteiro');
+
+    assert.doesNotMatch(resposta, /Posso abrir|#71/);
+    assert.match(amb.enviar('sim'), /já está aberto. Protocolo: #70/);
+    assert.equal(amb.chamados().length, 1);
+  }
+});
+
+test('a pessoa é avisada de que o detalhe atrasado ficou fora do chamado', () => {
+  const amb = comMensagemNoMeio(() => amb.enviar('sim'), PROPOSTA);
+
+  assert.match(amb.enviar('é no laboratório inteiro'), /Protocolo: #70\. Ela ficou de fora: se for importante, me mande de novo/);
+});
+
+test('uma resposta atrasada não desfaz o cancelamento nem o reinício', () => {
+  const reiniciar = (amb) => amb.ctx.onAppCommand({ chat: { user: { name: 'users/123' }, space: { name: 'spaces/privado' } } });
+  for (const durante of [(amb) => amb.enviar('não'), reiniciar]) {
+    const amb = comMensagemNoMeio(durante, PROPOSTA);
+
+    assert.match(amb.enviar('é no laboratório inteiro'), /A conversa mudou/);
+    assert.equal(amb.estado().etapa, 'conversa');
+    amb.enviar('sim');
+    assert.equal(amb.chamados().length, 0);
+  }
+});
+
+test('duas mensagens lidas ao mesmo tempo ficam as duas no histórico', () => {
+  const amb = comMensagemNoMeio(() => amb.enviar('e o telefone também parou'), ia({ resposta: 'Certo.' }));
+  amb.enviar('é no laboratório inteiro');
+
+  const textos = JSON.stringify(amb.estado().historico);
+  assert.match(textos, /telefone também parou/);
+  assert.match(textos, /laboratório inteiro/);
+});
+
 test('mensagens que chegam juntas só reservam a abertura uma vez', () => {
   const amb = criarAmbiente({ gemini: [PROPOSTA] });
   amb.enviar('estou sem internet');
 
-  assert.ok(amb.ctx.reservarAbertura('users/123|spaces/privado'));
-  assert.equal(amb.ctx.reservarAbertura('users/123|spaces/privado'), null);
+  assert.ok(amb.ctx.reservarAbertura('users/123|spaces/privado', 0));
+  assert.equal(amb.ctx.reservarAbertura('users/123|spaces/privado', 1), null);
   assert.equal(amb.trava.ocupada, false, 'a trava é sempre liberada');
 });
 

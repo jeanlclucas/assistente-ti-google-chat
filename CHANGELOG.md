@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## [1.4.0] — dezembro/2026
+
+- **Segurança:** senhas passavam inteiras em frases como "minha senha 01021990 não funciona", "a senha Teste@ não entra" e "a senha do wifi Abc12345 não conecta". Agora o código olha as palavras em volta de "senha", e não só a seguinte.
+- **Correção:** um "sim" enviado enquanto a IA ainda lia outra mensagem podia abrir dois chamados. A resposta atrasada não muda mais uma conversa que já seguiu em frente.
+- Duas mensagens lidas ao mesmo tempo ficam as duas no histórico.
+- Testes: de 47 para 52.
+
 ## [1.3.0] — dezembro/2026
 
 - **Correção:** a IA podia dizer "chamado aberto" sem nenhum chamado existir. Se ela confirma algo que não propôs, o código faz a pergunta.

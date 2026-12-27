@@ -26,7 +26,7 @@ function onAddedToSpace() {
 /** Comando de app (reinicia o atendimento). */
 function onAppCommand(event) {
   try {
-    limparEstado(lerPessoa(event).idConversa);
+    reiniciarEstado(lerPessoa(event).idConversa);
     return respostaTexto('Atendimento reiniciado. Qual é o problema?');
   } catch (erro) {
     console.log('ERRO onAppCommand: ' + erro);
@@ -91,7 +91,7 @@ function responderPorEtapa(pessoa, estado, texto) {
 
   if (estado.etapa === ETAPA_CONFIRMACAO) {
     var confirmacao = interpretarConfirmacao(textoNormalizado);
-    if (confirmacao === 'sim') return abrirChamadoConfirmado(pessoa);
+    if (confirmacao === 'sim') return abrirChamadoConfirmado(pessoa, estado.atendimento);
     if (confirmacao === 'nao') return cancelarChamado(pessoa, estado, texto);
     return conversarComIa(pessoa, estado, texto);
   }
@@ -103,11 +103,19 @@ function responderPorEtapa(pessoa, estado, texto) {
   return conversarComIa(pessoa, estado, texto);
 }
 
-/** Guarda a troca de mensagens e devolve a resposta. */
-function responder(pessoa, estado, texto, resposta) {
-  registrarTroca(estado, texto, resposta);
-  salvarEstado(pessoa.idConversa, estado);
-  return resposta;
+/**
+ * Guarda a troca de mensagens e devolve a resposta. Se outra mensagem abriu ou
+ * cancelou um chamado nesse meio tempo, a resposta perdeu o sentido e é trocada.
+ */
+function responder(pessoa, estado, texto, resposta, encerrou) {
+  var maisNovo = salvarTroca(pessoa.idConversa, estado, texto, resposta, encerrou);
+  return maisNovo ? responderAtrasada(maisNovo) : resposta;
+}
+
+function responderAtrasada(estado) {
+  if (estado.etapa === ETAPA_ABRINDO) return avisarAberturaEmAndamento();
+  var motivo = estado.ultimoProtocolo ? 'Seu chamado foi aberto enquanto eu lia esta mensagem. Protocolo: #' + estado.ultimoProtocolo + '.' : 'A conversa mudou enquanto eu lia esta mensagem.';
+  return motivo + ' Ela ficou de fora: se for importante, me mande de novo.';
 }
 
 /** A pessoa pediu um técnico: usa o que ela já contou ou pergunta qual é o problema. */
@@ -134,7 +142,7 @@ function proporChamado(pessoa, estado, texto) {
 
 function cancelarChamado(pessoa, estado, texto) {
   encerrarProblema(estado);
-  return responder(pessoa, estado, texto, 'Tudo bem, não vou abrir o chamado. Posso ajudar com mais alguma coisa?');
+  return responder(pessoa, estado, texto, 'Tudo bem, não vou abrir o chamado. Posso ajudar com mais alguma coisa?', true);
 }
 
 function encerrarProblema(estado) {
@@ -152,12 +160,12 @@ function avisarAberturaEmAndamento() {
  * confirma a abertura: se algo falhar, a pessoa pode tentar de novo sem repetir
  * o que já contou.
  */
-function abrirChamadoConfirmado(pessoa) {
+function abrirChamadoConfirmado(pessoa, atendimento) {
   if (contarChamados(pessoa.idUsuario) >= MAX_CHAMADOS_POR_PESSOA) {
     return 'Você já abriu ' + MAX_CHAMADOS_POR_PESSOA + ' chamados nas últimas horas, e por segurança eu paro por aqui. Se precisar de outro, fale direto com o suporte de TI.';
   }
 
-  var estado = reservarAbertura(pessoa.idConversa);
+  var estado = reservarAbertura(pessoa.idConversa, atendimento);
   if (!estado) return avisarAberturaEmAndamento();
 
   var protocolo;
@@ -172,7 +180,7 @@ function abrirChamadoConfirmado(pessoa) {
 
   try {
     somarChamado(pessoa.idUsuario);
-    salvarEstado(pessoa.idConversa, Object.assign(novoEstado(), { ultimoProtocolo: protocolo }));
+    salvarEstado(pessoa.idConversa, Object.assign(novoEstado(), { ultimoProtocolo: protocolo, atendimento: estado.atendimento }));
   } catch (erro) {
     // O chamado já existe: uma falha aqui não pode esconder o protocolo da pessoa.
     console.log('ERRO ao guardar o protocolo: ' + erro);
@@ -201,10 +209,10 @@ function conversarComIa(pessoa, estado, texto) {
   }
 
   if (estado.etapa === ETAPA_CONFIRMACAO) {
-    if (ia.confirmar_abertura) return abrirChamadoConfirmado(pessoa);
+    if (ia.confirmar_abertura) return abrirChamadoConfirmado(pessoa, estado.atendimento);
     if (ia.cancelar_chamado) encerrarProblema(estado);
     else if (ia.propor_chamado) atualizarProblema(estado, ia, texto);
-    return responder(pessoa, estado, texto, ia.resposta);
+    return responder(pessoa, estado, texto, ia.resposta, ia.cancelar_chamado);
   }
 
   if (ia.confirmar_abertura) {
