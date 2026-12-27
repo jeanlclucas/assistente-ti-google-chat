@@ -16,6 +16,12 @@ var PALAVRAS_SEM_DETALHE = ['oi', 'ola', 'bom', 'boa', 'dia', 'tarde', 'noite', 
 
 var SENHA_ESCONDIDA = '[senha removida]';
 
+/** Quantas palavras depois de "senha" ainda podem ser a senha: "a senha do wifi da sala de reunião Abc12345". */
+var PALAVRAS_DEPOIS_DA_SENHA = 8;
+
+// O que vem depois destas palavras costuma ser um lugar, um aparelho ou um número de atendimento.
+var PALAVRAS_ANTES_DE_LUGAR = ['no', 'na', 'do', 'da', 'em', 'para', 'pelo', 'pela', 'pc', 'computador', 'notebook', 'sala', 'bloco', 'laboratorio', 'ramal', 'telefone', 'matricula', 'patrimonio', 'chamado', 'protocolo', 'numero', 'versao', 'erro'];
+
 /** Deixa o texto em minúsculas, sem acentos nem pontuação, para comparar frases. */
 function normalizar(texto) {
   return texto.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -75,16 +81,79 @@ function textoParaHtml(texto) {
 }
 
 /**
- * Esconde senhas escritas como "minha senha é Abc123", "senha: Abc123" ou "a senha
- * Abc123 não entra". Só age quando a palavra tem número ou símbolo, para não
- * apagar "a senha é inválida". Uma senha só com letras passa despercebida.
+ * Diz se a palavra parece uma senha:
+ * - 'forte': letras com símbolo, como Teste@ ou P@ssw0rd;
+ * - 'fraca': letras com números ou só números, como Abc12345 ou 01021990. Um
+ *   computador, um ramal ou um protocolo também podem ser assim;
+ * - null: não parece uma senha.
+ */
+function tipoDeSenha(palavra) {
+  if (/^https?:|^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(palavra)) return null; // endereço ou e-mail
+  if (/^(windows|office)\d+$/i.test(palavra)) return null;
+  var temLetra = /\p{L}/u.test(palavra);
+  var temNumero = /\d/.test(palavra);
+  if (temLetra && palavra.length >= 5 && /[@#$%&*!+]/.test(palavra)) return 'forte';
+  if (temLetra && temNumero && palavra.length >= 6) return 'fraca';
+  if (/^\d{4,}$/.test(palavra) || /^\d{1,4}([/.-]\d{1,4}){2,}$/.test(palavra)) return 'fraca';
+  return null;
+}
+
+/**
+ * Troca por um aviso as senhas que aparecem perto da palavra "senha", como em
+ * "minha senha é Abc123", "a senha do wifi Abc12345 não conecta" ou "usei
+ * Abc12345 como senha". Na dúvida, esconde: perder um número atrapalha menos do
+ * que mandar uma senha para a IA. Uma senha só com letras passa despercebida.
  */
 function esconderSenhas(texto) {
-  return texto
-    .replace(/((?:senha|password)[^\n.!?:=]{0,30}?(?:\s(?:é|eh|era)\s+|\s*[:=]\s*))(\S+)/gi, function (trecho, antes, palavra) {
-      return /[\d@#$%&*!_+]/.test(palavra.replace(/[.,;!?)]+$/, '')) ? antes + SENHA_ESCONDIDA : trecho;
-    })
-    .replace(/((?:senha|password)\s+)(?=\S*\d)(?=\S*[a-z])\S{6,}/gi, '$1' + SENHA_ESCONDIDA);
+  // As posições pares são palavras e as ímpares são os espaços entre elas.
+  var partes = texto.split(/(\s+)/);
+  var limpas = partes.map(function (parte) {
+    return parte.replace(/^["'“‘(*]+|["'”’).,;:!?*]+$/g, '');
+  });
+  var mencoes = [];
+  limpas.forEach(function (palavra, i) {
+    if (/^(senhas?|password)([:=]|$)/i.test(palavra)) mencoes.push(i);
+  });
+
+  var esconder = {};
+  var marcar = function (i) { esconder[i] = true; };
+  var ehLugar = function (i) { return i >= 2 && PALAVRAS_ANTES_DE_LUGAR.indexOf(normalizar(partes[i - 2])) !== -1; };
+
+  mencoes.forEach(function (mencao) {
+    // "senha:Abc123", tudo junto.
+    var colada = /^[^:=]+[:=]+(.+)$/.exec(limpas[mencao]);
+    if (colada && /[\d@#$%&*!_+]/.test(colada[1])) marcar(mencao);
+
+    // Depois da palavra "senha", até o fim da frase.
+    var anunciada = /[:=]$/.test(partes[mencao]);
+    var fimDaFrase = /[.!?]$/.test(partes[mencao]);
+    for (var i = mencao + 2; i <= mencao + 2 * PALAVRAS_DEPOIS_DA_SENHA && i < partes.length && !fimDaFrase; i += 2) {
+      var tipo = tipoDeSenha(limpas[i]);
+      // "a senha é 123": o que vem logo depois do "é" é a senha, mesmo curta.
+      if (anunciada && /[\d@#$%&*!_+]/.test(limpas[i])) marcar(i);
+      else if (tipo === 'forte' || (tipo && !ehLugar(i))) marcar(i);
+      anunciada = /^(é|eh|era|[:=]+)$/i.test(partes[i]) || /[:=]$/.test(partes[i]) || (anunciada && /^(a|o|essa|esta|isso|assim)$/i.test(limpas[i]));
+      fimDaFrase = /[.!?]$/.test(partes[i]);
+    }
+
+    // Antes dela: "usei Abc12345 como senha", "Abc12345 é a minha senha".
+    var j = mencao - 2;
+    while (j >= 0 && /^(é|eh|era|a|minha|nossa|como|de|na)$/i.test(partes[j])) j -= 2;
+    if (j >= 0 && !/[,;.!?]$/.test(partes[j]) && tipoDeSenha(limpas[j]) && !ehLugar(j)) marcar(j);
+  });
+
+  // Letras, números e símbolo juntos: em uma conversa sobre senha, vale em qualquer lugar.
+  if (mencoes.length) {
+    limpas.forEach(function (palavra, i) {
+      if (tipoDeSenha(palavra) === 'forte' && /\d/.test(palavra)) marcar(i);
+    });
+  }
+
+  return partes.map(function (parte, i) {
+    if (!esconder[i]) return parte;
+    var antes = /^(senhas?|password)[:=]+/i.exec(parte);
+    return (antes ? antes[0] : '') + SENHA_ESCONDIDA + (/[.,;?]$/.exec(parte) || [''])[0];
+  }).join('');
 }
 
 /** Acrescenta a mensagem ao que já se sabe do problema. Se passar do limite, corta o mais antigo. */

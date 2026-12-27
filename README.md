@@ -84,8 +84,8 @@ O [modelo de ameaças](docs/ameacas.md) lista o que pode dar errado de propósit
 
 ## Limitações
 
-- Os testes simulam o Google Chat, o Gemini e o GLPI. A versão 1.3 ainda não foi testada em um ambiente real.
-- Uma senha só com letras não é reconhecida.
+- Os testes simulam o Google Chat, o Gemini e o GLPI. A versão 1.4 ainda não foi testada em um ambiente real.
+- Uma senha só com letras, ou escrita longe da palavra "senha", não é reconhecida. Na dúvida, o assistente esconde: um número perto de "senha" pode sumir do chamado.
 - O limite de 5 chamados por pessoa fica em cache, que o Google pode limpar antes da hora.
 - O chamado é aberto pela conta de serviço, com o nome e o e-mail da pessoa na descrição, e não como solicitante.
 
