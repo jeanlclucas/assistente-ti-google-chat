@@ -39,8 +39,9 @@ const propostaDaIa = (campos) => ia({ resposta: 'Posso abrir um chamado? (sim ou
  *         { texto: '...' } devolve um conteúdo cru.
  * glpi:   respostas da criação de chamado, em ordem: { codigo, corpo }.
  * aoAbrirChamado: executado enquanto o GLPI "processa" o chamado.
+ * aoConsultarIa: executado enquanto a IA "pensa".
  */
-function criarAmbiente({ gemini = [], glpi = [], props = {}, aoAbrirChamado = () => {} } = {}) {
+function criarAmbiente({ gemini = [], glpi = [], props = {}, aoAbrirChamado = () => {}, aoConsultarIa = () => {} } = {}) {
   const cache = new Map();
   const chamadas = [];
   const logs = [];
@@ -56,6 +57,7 @@ function criarAmbiente({ gemini = [], glpi = [], props = {}, aoAbrirChamado = ()
   const responderGemini = () => {
     const r = filaGemini.shift();
     if (!r) throw new Error('Chamada inesperada ao Gemini');
+    aoConsultarIa();
     if (r.erro) return resposta(r.erro, { error: 'simulado' });
     return resposta(200, { candidates: [{ content: { parts: [{ text: r.texto ?? JSON.stringify(r) }] } }] });
   };
