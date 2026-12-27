@@ -34,9 +34,10 @@ A resposta da IA também está na lista: quem escreve a mensagem influencia o qu
 | Uma pessoa ver ou confirmar a conversa de outra | A memória é separada pelo ID do Google Chat, e um evento sem usuário é recusado | `cada pessoa tem a própria conversa` |
 | Algo dito no privado aparecer em um grupo | A memória também é separada por espaço | `o que foi dito no privado` |
 | Encher a fila com chamados confirmados | No máximo 5 por pessoa em sequência. A contagem zera 6 horas depois do último | `cada pessoa abre no máximo 5` |
-| Senha digitada ir para a IA, a memória ou o chamado (LLM02) | Senhas com número ou símbolo são trocadas por um aviso antes de tudo, e a pessoa é orientada a trocar a senha | `senha digitada na conversa` |
+| Senha digitada ir para a IA, a memória ou o chamado (LLM02) | Números, símbolos e misturas de letra com número perto da palavra "senha" são trocados por um aviso antes de tudo, e a pessoa é orientada a trocar a senha | `senha digitada na conversa` e `reconhece formas comuns` |
 | A IA dizer que abriu um chamado que não existe (LLM09) | Se ela confirma sem ter proposto, a resposta dela é descartada e o código faz a pergunta | `se a IA confirma o que nunca propôs` |
 | Dois chamados iguais por dois "sim" seguidos | Uma trava reserva a abertura antes de chamar o GLPI | `dois "sim" seguidos` |
+| Um "sim" abrir o chamado enquanto a IA ainda lê outra mensagem, e a resposta atrasada pedir a confirmação de novo | Cada atendimento tem um número, conferido com a trava antes de gravar. Se mudou, a resposta atrasada não altera a conversa | `"sim" enviado enquanto a IA lê` |
 | Mensagens enormes para gastar a cota da IA (LLM10) | Limite de 2.000 caracteres por mensagem e de 8 mensagens de histórico | `longa demais` |
 
 ## O que ainda falta

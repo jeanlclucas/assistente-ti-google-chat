@@ -14,9 +14,9 @@ Assistente de suporte que conversa pelo **Google Chat**, orienta nos problemas m
 
 ## Sobre o projeto
 
-Criei este assistente no meu trabalho como técnico de TI, em uma instituição de ensino superior. A ideia é diminuir os pedidos repetidos, como senha, impressora e Wi-Fi, e fazer os chamados chegarem ao GLPI já descritos e na categoria certa.
+Trabalho como técnico de TI em uma instituição de ensino superior e, com um colega, desenvolvi um chatbot de suporte que é usado lá. Este repositório não é aquele sistema: é uma versão paralela e genérica, que fiz para o meu portfólio com autorização do meu gestor. Não tem dados nem código interno da instituição, e os procedimentos e as categorias são exemplos.
 
-Ele roda dentro do Google Workspace, sem servidor próprio. Esta é uma versão genérica, feita para ser pública: não tem dados da instituição, e os procedimentos e as categorias são exemplos.
+A ideia é diminuir os pedidos repetidos, como senha, impressora e Wi-Fi, e fazer os chamados chegarem ao GLPI já descritos e na categoria certa. O assistente roda dentro do Google Workspace, sem servidor próprio.
 
 ## O que ele faz
 
@@ -84,8 +84,8 @@ O [modelo de ameaças](docs/ameacas.md) lista o que pode dar errado de propósit
 
 ## Limitações
 
-- Os testes simulam o Google Chat, o Gemini e o GLPI. A versão 1.3 ainda não foi testada em um ambiente real.
-- Uma senha só com letras não é reconhecida.
+- Os testes simulam o Google Chat, o Gemini e o GLPI. A versão 1.4 ainda não foi testada em um ambiente real.
+- Uma senha só com letras, ou escrita longe da palavra "senha", não é reconhecida. Na dúvida, o assistente esconde: um número perto de "senha" pode sumir do chamado.
 - O limite de 5 chamados por pessoa fica em cache, que o Google pode limpar antes da hora.
 - O chamado é aberto pela conta de serviço, com o nome e o e-mail da pessoa na descrição, e não como solicitante.
 

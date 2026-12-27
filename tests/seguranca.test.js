@@ -93,16 +93,50 @@ test('senha digitada na conversa não chega à memória, à IA nem ao chamado', 
   assert.doesNotMatch(JSON.stringify([...amb.cache, amb.chamadasGemini(), amb.chamados()]), /Abacaxi/);
 });
 
-test('reconhece formas comuns de escrever a senha, sem apagar frases normais', () => {
+test('reconhece formas comuns de escrever a senha', () => {
   const { esconderSenhas } = criarAmbiente().ctx;
+  const casos = {
+    'senha: abc@123': 'senha: [senha removida]',
+    'Senha=abc123': 'Senha=[senha removida]',
+    'password: S3nh@!': 'password: [senha removida]',
+    'minha senha é 123': 'minha senha é [senha removida]',
+    'minha senha nova era 12345678': 'minha senha nova era [senha removida]',
+    'a senha é essa: 9988': 'a senha é essa: [senha removida]',
+    'a senha abc12345 não entra': 'a senha [senha removida] não entra',
+    'minha senha 01021990 não funciona': 'minha senha [senha removida] não funciona',
+    'minha senha 01/02/1990 não funciona': 'minha senha [senha removida] não funciona',
+    'a senha Teste@ não entra': 'a senha [senha removida] não entra',
+    'A SENHA "Abc12345" falhou': 'A SENHA [senha removida] falhou',
+    'a senha do wifi Abc12345 não conecta': 'a senha do wifi [senha removida] não conecta',
+    'a senha do wifi da sala de reunião Abc12345 falhou': 'a senha do wifi da sala de reunião [senha removida] falhou',
+    'a senha não aceita Abc12345.': 'a senha não aceita [senha removida].',
+    'minha senha não funciona, é Abc123': 'minha senha não funciona, é [senha removida]',
+    'as senhas Abc12345 e Xyz98765 falham': 'as senhas [senha removida] e [senha removida] falham',
+    'usei Abc12345 como senha': 'usei [senha removida] como senha',
+    'coloquei Teste@2024 e a senha não entrou': 'coloquei [senha removida] e a senha não entrou'
+  };
+  for (const [frase, esperado] of Object.entries(casos)) assert.equal(esconderSenhas(frase), esperado);
+});
 
-  for (const frase of ['senha: abc@123', 'Senha=abc123', 'minha senha nova era 12345678', 'password: S3nh@!', 'a senha abc12345 não entra']) {
-    assert.match(esconderSenhas(frase), /\[senha removida\]/, frase);
-    assert.doesNotMatch(esconderSenhas(frase), /abc|1234|S3nh/, frase);
-  }
-  for (const frase of ['a senha é inválida', 'esqueci a senha', 'senha: não funciona', 'digitei a senha 3 vezes', 'a senha não entra no pc-12']) {
-    assert.equal(esconderSenhas(frase), frase);
-  }
+test('não apaga frases normais sobre senha', () => {
+  const { esconderSenhas } = criarAmbiente().ctx;
+  const frases = [
+    'a senha é inválida',
+    'esqueci a senha',
+    'senha: não funciona',
+    'a senha não funciona!',
+    'digitei a senha 3 vezes',
+    'a senha não entra no pc-12',
+    'a senha não entra no PC-0123',
+    'o computador 10425 não aceita a senha',
+    'esqueci a senha. Meu ramal é 2040',
+    'a senha venceu, ramal 2040',
+    'troquei a senha em 22/12/2026',
+    'a senha do Office365 não entra',
+    'a senha do e-mail ana@exemplo.com venceu',
+    'a impressora 12345 parou'
+  ];
+  for (const frase of frases) assert.equal(esconderSenhas(frase), frase);
 });
 
 test('o chamado leva o e-mail que veio do Google, para o técnico saber quem pediu', () => {
