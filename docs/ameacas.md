@@ -43,7 +43,7 @@ A resposta da IA também está na lista: quem escreve a mensagem influencia o qu
 ## O que ainda falta
 
 - **Contagem de chamados:** fica no cache, que o Google pode limpar antes da hora. O limite segura um abuso simples, mas não é uma garantia.
-- **Senhas só com letras:** passam despercebidas, assim como as escritas longe da palavra "senha". E o assistente não consegue apagar a mensagem original do Google Chat.
+- **Senhas só com letras:** passam despercebidas, assim como as escritas longe da palavra "senha". Um número chamado de matrícula ou ramal também fica, mesmo que a pessoa o use como senha sem dizer. E o assistente não consegue apagar a mensagem original do Google Chat.
 - **Limite de mensagens:** não há um limite por pessoa para as consultas à IA, só para os chamados.
 - **"Sim" interpretado pela IA:** quando a resposta não é um "sim" ou "não" conhecido, quem decide é a IA, e ela pode errar. O pior caso é um chamado que a própria pessoa tinha recebido como proposta.
 - **Resposta perdida do GLPI:** se o GLPI criar o chamado e a conexão cair antes da resposta, uma nova tentativa cria outro.

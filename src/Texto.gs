@@ -19,8 +19,11 @@ var SENHA_ESCONDIDA = '[senha removida]';
 /** Quantas palavras depois de "senha" ainda podem ser a senha: "a senha do wifi da sala de reunião Abc12345". */
 var PALAVRAS_DEPOIS_DA_SENHA = 8;
 
-// O que vem depois destas palavras costuma ser um lugar, um aparelho ou um número de atendimento.
-var PALAVRAS_ANTES_DE_LUGAR = ['no', 'na', 'do', 'da', 'em', 'para', 'pelo', 'pela', 'pc', 'computador', 'notebook', 'sala', 'bloco', 'laboratorio', 'ramal', 'telefone', 'matricula', 'patrimonio', 'chamado', 'protocolo', 'numero', 'versao', 'erro'];
+// O que vem depois destas palavras costuma ser um lugar ou um aparelho.
+var PALAVRAS_ANTES_DE_LUGAR = ['no', 'na', 'do', 'da', 'em', 'para', 'pelo', 'pela', 'pc', 'computador', 'notebook', 'sala', 'bloco', 'laboratorio', 'numero', 'versao', 'erro'];
+
+// Números que o técnico precisa ver no chamado, mesmo em uma conversa sobre senha.
+var NUMEROS_DE_CADASTRO = ['matricula', 'ra', 'ramal', 'telefone', 'patrimonio', 'chamado', 'protocolo'];
 
 /** Deixa o texto em minúsculas, sem acentos nem pontuação, para comparar frases. */
 function normalizar(texto) {
@@ -99,6 +102,37 @@ function tipoDeSenha(palavra) {
 }
 
 /**
+ * Diz se a palavra na posição i foi apresentada como matrícula, ramal ou outro
+ * número de cadastro: "matrícula 20231234", "minha matrícula é 20231234".
+ *
+ * O nome nem sempre basta. Em "a senha da matrícula é 998877" e em "senha e
+ * matrícula: 998877 20231234", o número logo depois é a senha. Em "minha senha é
+ * a matrícula 20231234", a senha é a própria matrícula.
+ */
+function ehNumeroDeCadastro(partes, i) {
+  var ehPalavra = function (posicao, formato) { return posicao >= 0 && formato.test(partes[posicao]); };
+  var colado = /^([^:=]+)[:=]+\d+[^\p{L}\d]*$/u.exec(partes[i]); // "matrícula:20231234"
+  var nome = colado ? i : i - 2;
+  var soNumeros = /^\d+([/.-]\d+)*[^\p{L}\d]*$/u.test(partes[i]);
+  // Pula o que liga o nome ao número: "é", ":", "nº", "do aluno".
+  while (!colado && soNumeros && ehPalavra(nome, /^(é|eh|era|a|o|n[º°.:]*|n[úu]mero:?|d[oa]|alun[oa]:?|[:=-]+)$/i)) nome -= 2;
+  if (nome < 0) return false;
+  var escrito = colado ? colado[1] : partes[nome];
+  if (/[.!?,;]$/.test(escrito) || NUMEROS_DE_CADASTRO.indexOf(normalizar(escrito)) === -1) return false;
+
+  var juntos = !colado && nome === i - 2 && !/[:=]$/.test(escrito);
+  if (!colado && !soNumeros && !juntos) return false;
+
+  var antes = nome - 2;
+  while (ehPalavra(antes, /^(a|o|minha|meu)$/i)) antes -= 2;
+  if (ehPalavra(antes, /^(é|eh|era)$/i)) {
+    return !ehPalavra(antes - 2, /^(senhas?|password)$/i) && !ehPalavra(antes - 4, /^(senhas?|password)$/i);
+  }
+  var numeroDa = ehPalavra(antes, /^d[oea]$/i) && ehPalavra(antes - 2, /^(n[º°.]*|n[úu]mero)$/i);
+  return juntos || numeroDa || !ehPalavra(antes, /^(d[oea]s?|n[oa]s?|pel[oa]|com|e|ou|como|[/+&])$/i);
+}
+
+/**
  * Troca por um aviso as senhas que aparecem perto da palavra "senha", como em
  * "minha senha é Abc123", "a senha do wifi Abc12345 não conecta" ou "usei
  * Abc12345 como senha". Na dúvida, esconde: perder um número atrapalha menos do
@@ -117,7 +151,9 @@ function esconderSenhas(texto) {
 
   var esconder = {};
   var marcar = function (i) { esconder[i] = true; };
-  var ehLugar = function (i) { return i >= 2 && PALAVRAS_ANTES_DE_LUGAR.indexOf(normalizar(partes[i - 2])) !== -1; };
+  var ehLugar = function (i) {
+    return (i >= 2 && PALAVRAS_ANTES_DE_LUGAR.indexOf(normalizar(partes[i - 2])) !== -1) || ehNumeroDeCadastro(partes, i);
+  };
 
   mencoes.forEach(function (mencao) {
     // "senha:Abc123", tudo junto.
@@ -130,7 +166,7 @@ function esconderSenhas(texto) {
     for (var i = mencao + 2; i <= mencao + 2 * PALAVRAS_DEPOIS_DA_SENHA && i < partes.length && !fimDaFrase; i += 2) {
       var tipo = tipoDeSenha(limpas[i]);
       // "a senha é 123": o que vem logo depois do "é" é a senha, mesmo curta.
-      if (anunciada && /[\d@#$%&*!_+]/.test(limpas[i])) marcar(i);
+      if (anunciada && /[\d@#$%&*!_+]/.test(limpas[i]) && !ehNumeroDeCadastro(partes, i)) marcar(i);
       else if (tipo === 'forte' || (tipo && !ehLugar(i))) marcar(i);
       anunciada = /^(é|eh|era|[:=]+)$/i.test(partes[i]) || /[:=]$/.test(partes[i]) || (anunciada && /^(a|o|essa|esta|isso|assim)$/i.test(limpas[i]));
       fimDaFrase = /[.!?]$/.test(partes[i]);
@@ -138,8 +174,12 @@ function esconderSenhas(texto) {
 
     // Antes dela: "usei Abc12345 como senha", "Abc12345 é a minha senha".
     var j = mencao - 2;
-    while (j >= 0 && /^(é|eh|era|a|minha|nossa|como|de|na)$/i.test(partes[j])) j -= 2;
-    if (j >= 0 && !/[,;.!?]$/.test(partes[j]) && tipoDeSenha(limpas[j]) && !ehLugar(j)) marcar(j);
+    var afirmada = false; // "a matrícula 20231234 é a senha": aí a matrícula também é uma senha.
+    while (j >= 0 && /^(é|eh|era|a|minha|nossa|como|de|na)$/i.test(partes[j])) {
+      if (/^(é|eh|era|como)$/i.test(partes[j])) afirmada = true;
+      j -= 2;
+    }
+    if (j >= 0 && !/[,;.!?]$/.test(partes[j]) && tipoDeSenha(limpas[j]) && (afirmada || !ehLugar(j))) marcar(j);
   });
 
   // Letras, números e símbolo juntos: em uma conversa sobre senha, vale em qualquer lugar.

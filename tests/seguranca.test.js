@@ -139,6 +139,36 @@ test('não apaga frases normais sobre senha', () => {
   for (const frase of frases) assert.equal(esconderSenhas(frase), frase);
 });
 
+test('matrícula e ramal chegam ao técnico, mas a senha ao lado deles não', () => {
+  const amb = criarAmbiente({ gemini: [ia()] });
+  const { esconderSenhas } = amb.ctx;
+  const mantidas = [
+    'a senha não entra, minha matrícula é 20231234',
+    'esqueci a senha, matrícula: 20231234',
+    'esqueci a senha, matrícula:20231234',
+    'esqueci a senha, RA 20231234',
+    'a senha não entra, o número da minha matrícula é 20231234',
+    'a senha não entra, o problema é a matrícula 20231234',
+    'a senha não funciona, ramal é 2040',
+    'senha não funciona, chamado nº 12345'
+  ];
+  for (const frase of mantidas) assert.equal(esconderSenhas(frase), frase);
+
+  const casos = {
+    'minha matrícula é 20231234 e minha senha é 998877': 'minha matrícula é 20231234 e minha senha é [senha removida]',
+    'a senha da matrícula 20231234 é 998877': 'a senha da matrícula 20231234 é [senha removida]',
+    'a senha da minha matrícula é 998877': 'a senha da minha matrícula é [senha removida]',
+    'senha e matrícula: 998877 20231234': 'senha e matrícula: [senha removida] [senha removida]',
+    'esqueci a senha, matrícula: Abc12345': 'esqueci a senha, matrícula: [senha removida]',
+    // Muita gente usa a própria matrícula como senha.
+    'minha senha é a matrícula 20231234': 'minha senha é a matrícula [senha removida]',
+    'usei a matrícula 20231234 como senha': 'usei a matrícula [senha removida] como senha'
+  };
+  for (const [frase, esperado] of Object.entries(casos)) assert.equal(esconderSenhas(frase), esperado);
+
+  assert.doesNotMatch(amb.enviar('a senha do portal não entra, minha matrícula é 20231234'), /troque a senha/);
+});
+
 test('o chamado leva o e-mail que veio do Google, para o técnico saber quem pediu', () => {
   const amb = criarAmbiente({ glpi: [chamadoCriado(1)] });
   const ana = { nome: 'Ana', email: 'ana@exemplo.com' };
