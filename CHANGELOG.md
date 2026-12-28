@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## [1.4.1] — dezembro/2026
+
+- **Correção:** em "a senha não entra, minha matrícula é 20231234", a matrícula era apagada como se fosse uma senha. O técnico ficava sem o número, e a pessoa recebia um aviso errado. O mesmo acontecia com ramal, telefone, patrimônio, chamado e protocolo.
+- **Segurança:** em "minha senha é a matrícula 20231234" e "usei a matrícula 20231234 como senha", o número agora é escondido.
+- Testes: de 52 para 53.
+
 ## [1.4.0] — dezembro/2026
 
 - **Segurança:** senhas passavam inteiras em frases como "minha senha 01021990 não funciona", "a senha Teste@ não entra" e "a senha do wifi Abc12345 não conecta". Agora o código olha as palavras em volta de "senha", e não só a seguinte.
