@@ -14,7 +14,7 @@ Assistente de suporte que conversa pelo **Google Chat**, orienta nos problemas m
 
 ## Sobre o projeto
 
-Trabalho como técnico de TI em uma instituição de ensino superior e, com um colega, desenvolvi um chatbot de suporte que é usado lá. Este repositório não é aquele sistema: é uma versão paralela e genérica, que fiz para o meu portfólio com autorização do meu gestor. Não tem dados nem código interno da instituição, e os procedimentos e as categorias são exemplos.
+Desenvolvi um chatbot de suporte para a instituição de ensino superior onde trabalho como técnico de TI. Este projeto é baseado nele: reconstruí o código em uma versão genérica, para o meu portfólio, com autorização do meu gestor. O chatbot de lá seguiu outro caminho e hoje é bem diferente. Aqui não há dados da instituição, e os procedimentos e as categorias são exemplos.
 
 A ideia é diminuir os pedidos repetidos, como senha, impressora e Wi-Fi, e fazer os chamados chegarem ao GLPI já descritos e na categoria certa. O assistente roda dentro do Google Workspace, sem servidor próprio.
 
